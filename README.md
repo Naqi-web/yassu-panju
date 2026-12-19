@@ -14,7 +14,7 @@
 ```bash
 npm install                                # once: express, socket.io
 npm start                                  # http://localhost:3000
-npm test                                   # 34 tests: data structures, engine, live server
+npm test                                   # 36 tests: data structures, engine, live server
 npm run simulate                           # full 5-player match in the terminal
 node scripts/simulate.js --players 3 --seed 7   # repeatable run
 ```
@@ -43,10 +43,11 @@ time you run it; tick "Private networks").
    out), nobody is out and everyone picks again.
 4. **Slap & Dodge:** the last player left is the **Dodger**. Eliminated
    players slap in the order they went out (FIFO queue). Each turn the server
-   picks a secret window of 400–600 ms. If the Dodger pulls within the window
-   after the slap, it is a dodge (+100 Dodger). Too slow, no pull, or pulling
-   before the slap (flinch) is a hit (+100 slapper). A slapper who doesn't
-   slap within 6 s gives the Dodger the point.
+   picks a window of 400–600 ms and the hand takes exactly that long to come
+   down. Pull before it lands: dodge (+100 Dodger). Too slow or no pull: hit
+   (+100 slapper). Tapping before the swing is a flinch: nothing happens except
+   a 0.5 s pause on your taps. A slapper who doesn't slap within 20 s gives the
+   Dodger the point.
 5. **Scoreboard:** sorted by points. Points carry over to rematches.
 
 ## Folder layout
@@ -181,11 +182,14 @@ their seat for 20 s and is shown as reconnecting. The browser keeps a secret
 token for its seat (per tab) and rejoins automatically. Pressing **Leave room**
 gives the seat up at once.
 
-**Fair dodging over Wi-Fi:** when the slapper swings, every screen animates
-the hand coming down over exactly the secret window, so it lands when time is
-up. The server pings each device every 2 s and forgives up to 150 ms of the
-Dodger's network delay when judging (see `Room.pull`). Buttons fire on
-touch-down, not on release.
+**Fair dodging over Wi-Fi:** the swing animation is preloaded at the start of
+each turn with that turn's exact length. The slap only sends a signal; every
+device starts its own copy when the signal arrives, so all screens play the
+same timespan. The Dodger's own device times the reaction (from when the swing
+started on that screen to the tap) and sends that number, so network delay
+never counts against the Dodger (see `Room.pullWithReaction`). The server
+caps the reported time at what really passed. Buttons fire on touch-down,
+and the whole table is a tap target.
 
 **Known limits (fine for a uni demo):** rooms live in memory, so restarting
 the server clears them. The 400–600 ms window includes network delay, which
@@ -212,7 +216,7 @@ drawn in `js/art.js`, so the site is small and loads fast on phones.
 | Loader | A jalebi rolls back and forth across a plate while the page connects and while creating/joining a room |
 | Home | Name, pick a food logo, create a room or type a 6-letter code. Invite links (`/?room=CODE`) fill the code in. Logos already used in that room are greyed out |
 | Lobby | Big room code, share/copy invite, 5 seats showing which chant word each seat gets, ready badges, host crown, start button for the host |
-| Counting | The 5 words sit in a circle with each owner's logo. A ring timer counts down. Players tap a hand showing 1–5 fingers. After everyone picks, all hands pop up, the highlight hops word by word round the ring, and the losing word shakes: OUT! or "Bach gaye!" if nobody holds it |
+| Counting | The 5 words sit in a circle with each owner's logo. A ring timer counts down. Players tap a hand showing 1–5 fingers. After everyone picks, all hands pop up, the highlight hops word by word round the ring, and the losing word shakes: OUT! or "Safe!" if nobody holds it |
 | Slap & Dodge | A wooden table with two hands. The slapper's hand wiggles, swings down on SLAP, and the Dodger's hand slides away on PULL. THAPP! burst and screen shake on a hit, WHOOSH! on a dodge. Phones vibrate. Space bar works on laptops |
 | Finished | Podium for the top 3, full scoreboard, falling food confetti, rematch button for the host |
 

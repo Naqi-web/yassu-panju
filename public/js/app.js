@@ -390,56 +390,90 @@
   dodgerHandEl.innerHTML = Art.hand(5, { size: 130 });
 
   /*
-   * Hand movement uses the Web Animations API (element.animate) on transform
-   * only, so the browser runs it on the GPU at full frame rate. The swing
-   * starts from wherever the hovering hand is right now (no jump) and lasts
-   * exactly as long as the dodge window, so the hand LANDS when time is up:
-   * the Dodger just has to pull before it lands.
+   * How a slap turn plays out (works the same on every device):
+   *
+   *  1. slap:turn  -> the swing animation is PRELOADED with the exact length
+   *                   of this turn's window (400-600 ms), but not started.
+   *  2. slap:swing -> just a signal. Each device starts the preloaded swing
+   *                   the moment the signal arrives. Screens may start a few
+   *                   ms apart, but every one plays the same timespan.
+   *  3. The Dodger's device times the reaction itself (performance.now(),
+   *     from when ITS swing started to the tap) and sends that number. So
+   *     Wi-Fi delay never eats into the Dodger's time.
+   *  4. If the hand lands before a pull, the Dodger's device reports it.
+   *
+   * Tapping before the swing is a FLINCH: the hand jerks, nothing is sent,
+   * and taps are ignored for a short moment (so spamming doesn't work).
+   *
+   * Movement uses the Web Animations API on transform only, so the browser
+   * runs it on the GPU at full frame rate.
    */
   const HOVER = 'translateX(-50%) translateY(0px) rotate(180deg)';
   const LAND = 'translateX(-50%) translateY(118px) rotate(180deg)';
+  const REST = 'translateX(-50%)';
   const AWAY = 'translateX(120%) translateY(10px) rotate(25deg)';
-  let swingAnim = null;
+  const FLINCH_LOCK_MS = 500;
+  const SWING_EASING = 'cubic-bezier(.3, .15, .75, .55)'; // moves at once, speeds up at the end
+
+  let swingAnim = null;     // preloaded, started on the signal
+  let swingStartedAt = 0;   // performance.now() when THIS device started the swing
+  let swingMs = 500;
   let pullAnim = null;
+  let dodgerDone = false;   // this turn's pull/landing already reported
+  let flinchUntil = 0;
+  let nextTurnMs = 500;     // from slap:turn, used to preload
 
-  function currentTransform(elm, fallback) {
-    const t = getComputedStyle(elm).transform;
-    return t && t !== 'none' ? t : fallback;
+  function prepareSwing(durationMs) {
+    swingMs = durationMs;
+    // Built now, played later: new Animation() does not start until play().
+    const effect = new KeyframeEffect(slapperHandEl, [{ transform: HOVER }, { transform: LAND }],
+      { duration: durationMs, easing: SWING_EASING, fill: 'forwards' });
+    swingAnim = new Animation(effect, document.timeline);
+    swingAnim.onfinish = onSwingLanded;
+    swingStartedAt = 0;
   }
 
-  function startSwing(durationMs) {
-    if (swingAnim) return; // already on its way down
-    const from = currentTransform(slapperHandEl, HOVER);
+  function playSwing() {
+    if (!swingAnim) prepareSwing(swingMs);
+    if (swingStartedAt) return; // already coming down
+    swingStartedAt = performance.now();
     slapperHandEl.classList.remove('ready');
-    swingAnim = slapperHandEl.animate(
-      [{ transform: from }, { transform: LAND }],
-      // gentle start so the Dodger sees it move at once, speeding up at the end
-      { duration: durationMs, easing: 'cubic-bezier(.3, .15, .75, .55)', fill: 'forwards' },
-    );
-    swingAnim.onfinish = () => {
-      // thud on the table the moment it lands (result text follows from the server)
-      if (!pullAnim) shakeTable();
-    };
+    swingAnim.play();
   }
 
-  /** Slam down fast from wherever it is (used when the result is already known). */
+  function onSwingLanded() {
+    if (!pullAnim) shakeTable();
+    // Dodger didn't pull in time on this device: say so straight away.
+    if (state && state.dodgerId === me && !dodgerDone) {
+      dodgerDone = true;
+      send('slap:landed');
+      $('actionBtn').hidden = true;
+    }
+  }
+
+  /** Slam down fast from wherever it is (when the server already knows it's a hit). */
   function slamNow() {
     if (swingAnim && swingAnim.playState === 'finished') return;
-    const from = currentTransform(slapperHandEl, HOVER);
-    if (swingAnim) swingAnim.cancel();
-    slapperHandEl.classList.remove('ready');
-    swingAnim = slapperHandEl.animate([{ transform: from }, { transform: LAND }], { duration: 90, easing: 'ease-in', fill: 'forwards' });
+    if (swingAnim && swingStartedAt) { swingAnim.playbackRate = 6; return; }
+    playSwing();
+    swingAnim.playbackRate = 6;
   }
 
   function pullAway() {
     if (pullAnim) return;
-    const from = currentTransform(dodgerHandEl, 'translateX(-50%)');
-    pullAnim = dodgerHandEl.animate([{ transform: from }, { transform: AWAY }], { duration: 130, easing: 'cubic-bezier(.2, .8, .3, 1)', fill: 'forwards' });
+    pullAnim = dodgerHandEl.animate([{ transform: REST }, { transform: AWAY }],
+      { duration: 130, easing: 'cubic-bezier(.2, .8, .3, 1)', fill: 'forwards' });
+  }
+
+  function flinch() {
+    dodgerHandEl.animate(
+      [{ transform: REST }, { transform: 'translateX(-10%) translateY(16px) rotate(8deg)' }, { transform: REST }],
+      { duration: 260, easing: 'ease-out' },
+    );
   }
 
   function shakeTable() {
-    const table = document.querySelector('.table');
-    table.animate(
+    document.querySelector('.table').animate(
       [{ transform: 'none' }, { transform: 'translate(-7px, 4px)' }, { transform: 'translate(6px, -4px)' }, { transform: 'translate(-3px, 2px)' }, { transform: 'none' }],
       { duration: 320, easing: 'ease-out' },
     );
@@ -449,6 +483,9 @@
     if (swingAnim) swingAnim.cancel();
     if (pullAnim) pullAnim.cancel();
     swingAnim = pullAnim = null;
+    swingStartedAt = 0;
+    dodgerDone = false;
+    flinchUntil = 0;
     slapperHandEl.className = 'slapper-hand';
     dodgerHandEl.className = 'dodger-hand';
     $('impact').className = 'impact';
@@ -489,6 +526,7 @@
       lastTurnKey = key;
       if (turn) {
         resetHands();
+        prepareSwing(nextTurnMs);
         slapperHandEl.classList.add('ready');
         $('slapInfo').textContent = isSlapper ? 'Your turn! Slap whenever you want 😏'
           : isDodger ? `${nameOf(turn.slapperId)} is coming for you... pull when they swing!`
@@ -503,8 +541,9 @@
     const btn = $('actionBtn');
     if (turn && isSlapper) {
       btn.hidden = false; btn.textContent = 'SLAP! 👋'; btn.className = 'btn btn-action';
-    } else if (turn && isDodger) {
-      btn.hidden = false; btn.textContent = 'PULL! ✋'; btn.className = 'btn btn-action pull';
+    } else if (turn && isDodger && !dodgerDone) {
+      btn.hidden = false; btn.textContent = 'PULL! ✋';
+      btn.className = 'btn btn-action pull' + (swingStartedAt ? ' flash' : '');
     } else {
       btn.hidden = true;
     }
@@ -513,16 +552,34 @@
 
   function fireAction() {
     const turn = state && state.slapTurn;
-    if (!turn || $('actionBtn').hidden) return;
+    if (!turn) return;
     if (turn.slapperId === me) {
+      if ($('actionBtn').hidden) return;
       send('slap:hit');
-      startSwing(500); // instant feedback; the server's swing event keeps it going
+      playSwing(); // start right away on my own screen
+      $('actionBtn').hidden = true;
     } else if (state.dodgerId === me) {
-      send('slap:pull'); // send first: every millisecond counts
+      if (dodgerDone) return;
+      const now = performance.now();
+      if (!swingStartedAt) {
+        // Too early: flinch. Nothing is sent, but taps pause briefly.
+        if (now < flinchUntil) return;
+        flinchUntil = now + FLINCH_LOCK_MS;
+        flinch();
+        vibrate(20);
+        $('slapInfo').textContent = 'Flinched! Wait for the swing... 😬';
+        return;
+      }
+      if (now < flinchUntil) return; // still shaking from a flinch
+      dodgerDone = true;
+      const reactionMs = Math.round(now - swingStartedAt);
+      send('slap:pull', { reactionMs }); // send first: the server judges this number
       pullAway();
+      $('actionBtn').hidden = true;
     }
-    $('actionBtn').hidden = true;
   }
+  // The whole table is a tap target too, so a slightly-off tap still counts.
+  document.querySelector('.table').addEventListener('pointerdown', (e) => { e.preventDefault(); fireAction(); });
   // pointerdown fires the moment a finger touches the screen. "click" waits
   // for the finger to lift, which adds 50-150 ms on phones.
   $('actionBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); fireAction(); });
@@ -653,8 +710,11 @@
 
   socket.on('yp:ping', (ack) => ack && ack()); // lets the server measure our delay
 
+  socket.on('slap:turn', ({ durationMs }) => { nextTurnMs = durationMs || 500; });
+
   socket.on('slap:swing', ({ slapperId, durationMs }) => {
-    startSwing(durationMs || 500);
+    if (durationMs && !swingStartedAt && durationMs !== swingMs) prepareSwing(durationMs);
+    playSwing();
     if (state && state.dodgerId === me) {
       $('actionBtn').classList.add('flash');
       $('slapInfo').textContent = 'HERE IT COMES! PULL! 😱';
@@ -680,7 +740,7 @@
       $('slapInfo').textContent = `${why} +100 ${nameOf(r.slapperId)}`;
     } else {
       pullAway();
-      if (r.reason === 'dodged') { startSwing(250); boom('WHOOSH!'); }
+      if (r.reason === 'dodged') { playSwing(); boom('WHOOSH!'); }
       else boom('Too scared?');
       $('slapInfo').textContent = r.reason === 'no-slap'
         ? `${nameOf(r.slapperId)} didn't slap in time! +100 ${nameOf(r.dodgerId)}`

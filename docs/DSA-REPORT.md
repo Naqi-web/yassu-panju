@@ -304,45 +304,51 @@ regenerated on a clash, so creating a room is O(1) expected.
 
 ## 9. Slap & Dodge timing
 
-For each slap turn the server picks a secret window W, a random whole number
-in [400, 600] ms. All times are the **server's** clock, so a player cannot
-cheat by sending a fake time from their device.
+For each slap turn the server picks a window W, a random whole number in
+[400, 600] ms. The swing animation takes exactly W, so the hand lands when the
+window closes: the Dodger has to pull before it lands.
 
 ```
  time ─────────────────────────────────────────────────────────────▶
           slapAt                       slapAt + W
             │◀────────── window W ────────▶│
-   pull here: HIT (flinch)   pull here: DODGE        pull here / never: HIT
+   tap here: flinch (0.5 s pause)  pull here: DODGE   pull here / never: HIT
  ───────────┼──────────────────────────────┼───────────────────────────
 ```
 
 | Situation | Result | Points |
 |---|---|---|
-| Dodger pulls before the slap | HIT (flinch) | +100 slapper |
+| Dodger taps before the swing | Flinch: taps pause for 0.5 s | none |
 | Pull within W after the slap | DODGE | +100 Dodger |
 | Pull later than W, or never | HIT | +100 slapper |
-| Slapper never slaps (6 s limit) | DODGE | +100 Dodger |
+| Slapper never slaps (20 s limit) | DODGE | +100 Dodger |
 
 Judging is a handful of comparisons: **O(1)**.
 
-**What the players see.** When the slapper swings, the server sends the
-window length to every screen and the hand is animated coming down over
-exactly W ms, so it lands at the moment the window closes. The Dodger's job
-is simply "pull before the hand lands".
-
-**Latency compensation.** Over Wi-Fi the Dodger sees the swing late (server →
-phone) and their pull arrives late (phone → server). Both delays together are
-the device's round-trip time (RTT), which the server measures every 2 s with a
-small ping and smooths:
+**Removing network delay from the result.** If the server timed the dodge,
+a player on slow Wi-Fi would lose: they see the swing late and their tap
+arrives late. Instead the timing is done on the Dodger's own device:
 
 ```
-rtt ← 0.7 · rtt + 0.3 · newSample            (exponential moving average)
-
-fairPullTime = max(slapAt, pullArrivedAt − min(rtt, 150 ms))
+ server          slap:turn {W} ─────▶ every device PRELOADS a W-ms swing animation
+ slapper taps ─▶ server: slapAt
+ server          slap:swing ────────▶ each device starts its swing when the signal arrives
+ Dodger's phone  t0 = performance.now()                (swing starts on this screen)
+ Dodger taps     reaction = performance.now() − t0  ─▶ server
+ server          pullAt = slapAt + clamp(reaction, 0, now − slapAt)
+                 DODGE if pullAt − slapAt ≤ W, else HIT
 ```
 
-The discount is capped at 150 ms so a cheater can't claim a huge delay, and
-it can never move a pull to before the slap. Both steps are O(1).
+Screens may start the swing a few milliseconds apart, but each one plays the
+same W-ms timespan, and the Dodger is judged on their own screen's timespan.
+If the hand lands on the Dodger's screen first, the phone reports "landed"
+and the server scores a hit at once. A fallback timer (W + 2.5 s) covers a
+phone that drops off.
+
+The server still checks the reported number: it can't be negative and can't
+be longer than the time that really passed on the server since the slap.
+This trusts the Dodger's device a little, which is a fair trade for a game
+between friends. All of it is O(1).
 
 ---
 
@@ -387,7 +393,7 @@ n = players in a room (≤ 5), R = live rooms, F = finger total (≤ 25), L = lo
 
 ## 12. Testing
 
-`npm test` runs 34 automated tests (Node's built-in test runner):
+`npm test` runs 36 automated tests (Node's built-in test runner):
 
 - **Data structures:** circular wrap-around, FIFO and LIFO order, the queue
   after removing from the middle and the tail, array doubling, merge-sort

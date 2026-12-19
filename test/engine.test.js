@@ -311,3 +311,31 @@ test('RoomManager: disconnect keeps the seat, rejoin needs the right token', () 
   assert.equal(room.roster.length, 1);
   assert.equal(room.hostId, 'sockB');
 });
+
+test('Room: pullWithReaction uses the device-timed reaction, checked by the server', () => {
+  const mk = () => {
+    const room = lobby(2, { random: () => 0 }); // window 400 ms
+    readyAll(room);
+    room.start('s0');
+    room.submitPick('s0', 1); room.submitPick('s1', 1);
+    room.resolveRound(); // s0 is the Dodger
+    room.nextSlapTurn();
+    room.slap('s1', 1000);
+    return room;
+  };
+  // arrived late over slow Wi-Fi (900 ms after the slap) but reacted in 300 ms on the phone -> dodge
+  let room = mk();
+  room.pullWithReaction('s0', 300, 1900);
+  assert.equal(room.resolveSlapTurn().outcome, 'DODGE');
+  // reacted in 450 ms -> too slow for a 400 ms window
+  room = mk();
+  room.pullWithReaction('s0', 450, 1500);
+  assert.equal(room.resolveSlapTurn().reason, 'too-slow');
+  // can't be negative, can't exceed real elapsed time
+  room = mk();
+  room.pullWithReaction('s0', -50, 1200);
+  assert.equal(room.slapTurn.pullAt, 1000);
+  room = mk();
+  room.pullWithReaction('s0', 5000, 1200);
+  assert.equal(room.slapTurn.pullAt, 1200);
+});

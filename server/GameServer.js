@@ -22,13 +22,14 @@
  *   game:start
  *   round:pick   { fingers }
  *   slap:hit
- *   slap:pull
+ *   slap:pull    { reactionMs } timed on the Dodger's device from swing start
+ *   slap:landed  the Dodger's device saw the hand land before any pull
  *   game:rematch
  *
  * Events, server -> clients in the room:
  *   room:state    full public state (Room.getState())
  *   round:result  one counting round, for the chant animation
- *   slap:turn     { slapperId, dodgerId, maxMs } a slap turn opened
+ *   slap:turn     { slapperId, dodgerId, maxMs, durationMs } a slap turn opened (preload the swing)
  *   slap:swing    { slapperId, durationMs } the slapper swung; the hand lands in durationMs
  *   slap:result   who won the turn
  *   match:over    { scoreboard }
@@ -45,6 +46,7 @@ const DEFAULTS = {
   slapTurnMaxMs: 20000,   // slapper must slap within this or the Dodger gets the point
   turnGapMs: 2500,       // pause between slap turns (and before the first one)
   graceMs: 30,           // small extra wait after the window before judging
+  reportWaitMs: 2500,    // after the window, how long to wait for the Dodger's device to report
   reconnectGraceMs: 20000, // a dropped player keeps their seat this long (refresh, phone locked)
 };
 
@@ -155,17 +157,27 @@ class GameServer {
         this._resolveSlap(room); // dodger already flinched
       } else {
         // Wait out the secret window, then judge. A pull before that resolves early.
-        // Wait out the window plus the most latency we will forgive, then judge.
-        t.slap = setTimeout(() => this._resolveSlap(room), turn.windowMs + C.MAX_LATENCY_COMP_MS + this.opts.graceMs);
+        // The Dodger's device reports a pull or a landing. This timer is only a
+        // fallback if that report never comes (e.g. the Dodger's phone dropped).
+        t.slap = setTimeout(() => this._resolveSlap(room), turn.windowMs + this.opts.reportWaitMs + this.opts.graceMs);
       }
     });
 
-    on('slap:pull', () => {
+    on('slap:pull', ({ reactionMs } = {}) => {
       const { room, playerId } = this._ctx(socket);
-      room.pull(playerId, Date.now(), socket.data.rtt);
+      if (typeof reactionMs === 'number') room.pullWithReaction(playerId, reactionMs);
+      else room.pull(playerId, Date.now(), socket.data.rtt); // older clients: server timing
       // Pull before the slap = flinch, pull after = dodge or too slow.
       // Either way the result is known now.
       this._resolveSlap(room);
+    });
+
+    on('slap:landed', () => {
+      const { room, playerId } = this._ctx(socket);
+      // Only the Dodger's own screen decides "it landed", and only after a slap.
+      if (room.dodgerId === playerId && room.slapTurn && room.slapTurn.slapAt !== null && room.slapTurn.pullAt === null) {
+        this._resolveSlap(room); // no pull -> HIT
+      }
     });
 
     on('game:rematch', () => {
@@ -244,6 +256,7 @@ class GameServer {
     if (turn) {
       this.io.to(room.code).emit('slap:turn', {
         slapperId: turn.slapperId, dodgerId: room.dodgerId, maxMs: this.opts.slapTurnMaxMs,
+        durationMs: turn.windowMs, // so every device can preload the swing animation
       });
       const t = this._timersFor(room.code);
       t.slap = setTimeout(() => this._resolveSlap(room), this.opts.slapTurnMaxMs);

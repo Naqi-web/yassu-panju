@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const { io: connect } = require('socket.io-client');
 const { createApp } = require('../server');
 
-const FAST = { pickTimeoutMs: 300, revealDelayMs: 30, slapTurnMaxMs: 300, turnGapMs: 20, graceMs: 5, reconnectGraceMs: 80 };
+const FAST = { pickTimeoutMs: 300, revealDelayMs: 30, slapTurnMaxMs: 300, turnGapMs: 20, graceMs: 5, reconnectGraceMs: 80, reportWaitMs: 200 };
 
 async function startServer(options = FAST) {
   const ctx = createApp(options);
@@ -230,6 +230,55 @@ test('server: a refreshed player rejoins their seat mid-match', async () => {
     const r = await result;
     assert.equal(r.eliminatedId, joined.playerId, '1 + 1 = 2 -> Panju (B)');
     assert.deepEqual(r.autoPicked, []);
+  } finally {
+    await s.close();
+  }
+});
+
+test('server: Dodger device timing decides the dodge; a reported landing is a hit', async () => {
+  const s = await startServer();
+  try {
+    const a = await s.client();
+    const b = await s.client();
+    const c = await s.client();
+    const { code } = await ask(a, 'room:create', { name: 'A' });
+    await ask(b, 'room:join', { code, name: 'B' });
+    await ask(c, 'room:join', { code, name: 'C' });
+    for (const x of [a, b, c]) await ask(x, 'player:ready');
+    await ask(a, 'game:start');
+    // 1+1+1 = 3 -> Har (C) out, then 1+1 = 2 -> Panju (B) out. A is the Dodger.
+    let r = next(a, 'round:result');
+    for (const x of [a, b, c]) await ask(x, 'round:pick', { fingers: 1 });
+    await r;
+    await wait(40);
+    const turn1 = next(a, 'slap:turn');
+    for (const x of [a, b]) await ask(x, 'round:pick', { fingers: 1 });
+    const t1 = await turn1;
+    assert.ok(t1.durationMs >= 400 && t1.durationMs <= 600, 'turn carries the window for preloading');
+
+    // Turn 1 (C slaps): the Dodger's phone measured 120 ms -> dodge
+    let swing = next(a, 'slap:swing');
+    await ask(c, 'slap:hit');
+    assert.equal((await swing).durationMs, t1.durationMs);
+    let result = next(a, 'slap:result');
+    await wait(180); // real time passes on the server too
+    await ask(a, 'slap:pull', { reactionMs: 120 });
+    r = await result;
+    assert.equal(r.outcome, 'DODGE');
+    assert.equal(r.reactionMs, 120, 'judged on the device-timed reaction, not arrival time');
+
+    // Turn 2 (B slaps): the Dodger's phone reports the hand landed -> hit at once
+    await next(a, 'slap:turn');
+    swing = next(a, 'slap:swing');
+    await ask(b, 'slap:hit');
+    await swing;
+    result = next(a, 'slap:result');
+    const sent = Date.now();
+    await ask(a, 'slap:landed');
+    r = await result;
+    assert.equal(r.outcome, 'HIT');
+    assert.equal(r.reason, 'no-pull');
+    assert.ok(Date.now() - sent < 150, 'no waiting for the fallback timer');
   } finally {
     await s.close();
   }

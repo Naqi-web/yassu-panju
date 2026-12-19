@@ -389,6 +389,29 @@ class Room {
   }
 
   /**
+   * Dodger pulls, timed ON THEIR OWN DEVICE: reactionMs is the time from when
+   * the swing started on their screen to their tap. Network delay is not in
+   * that number, so a slow connection doesn't cost the Dodger anything.
+   *
+   * The server still checks it: the reaction can't be longer than the time
+   * that has really passed on the server since the slap (so nobody can claim
+   * to be slower than possible), and can't be negative. O(1).
+   */
+  pullWithReaction(id, reactionMs, at = this.now()) {
+    const turn = this._requireTurn();
+    if (id !== this.dodgerId) throw new GameError('NOT_DODGER', 'Only the Dodger can pull');
+    if (turn.pullAt !== null) return { ...turn };
+    if (turn.slapAt === null) {
+      turn.pullAt = at; // pulled before any slap: flinch
+    } else {
+      const elapsed = Math.max(0, at - turn.slapAt);
+      const r = Math.max(0, Math.min(Number(reactionMs) || 0, elapsed));
+      turn.pullAt = turn.slapAt + r;
+    }
+    return { ...turn };
+  }
+
+  /**
    * Judge the open turn and award +100 to the winner.
    * The server calls this once the window after the slap has passed
    * (or after a max turn time if the slapper never slaps).
