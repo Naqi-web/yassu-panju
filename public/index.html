@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7c1d1d">
+<title>Yassu Panju</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<!-- Floating Punjabi food in the background (filled by app.js) -->
+<div id="bg" aria-hidden="true"></div>
+<div class="phulkari top" aria-hidden="true"></div>
+
+<!-- Jalebi loader: a jalebi rolling across a plate -->
+<div id="loader" class="loader">
+  <div class="loader-track">
+    <div class="loader-jalebi" id="loaderJalebi"></div>
+    <div class="loader-plate"></div>
+  </div>
+  <p id="loaderText">Garam garam jalebiyan aa rahi hain...</p>
+</div>
+
+<!-- Toast for errors and little messages -->
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<main id="app">
+
+  <!-- ============ HOME ============ -->
+  <section id="screen-home" class="screen">
+    <header class="hero">
+      <h1 class="title"><span>Yassu</span> <span>Panju</span></h1>
+      <p class="tagline">Aao yaaro, khelein! · up to 5 players</p>
+    </header>
+
+    <div class="card">
+      <label class="field">
+        <span>Tera naam (your name)</span>
+        <input id="nameInput" maxlength="16" autocomplete="off" placeholder="e.g. Ali">
+      </label>
+      <div class="field">
+        <span>Apna logo chuno (pick a logo)</span>
+        <div id="avatarGrid" class="avatar-grid"></div>
+      </div>
+    </div>
+
+    <div class="home-actions">
+      <button id="createBtn" class="btn btn-primary btn-lg">Create room</button>
+      <div class="or">ya phir</div>
+      <div class="join-row">
+        <input id="codeInput" class="code-input" maxlength="6" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button id="joinBtn" class="btn btn-green btn-lg">Join</button>
+      </div>
+    </div>
+
+    <details class="card howto">
+      <summary>How to play</summary>
+      <ol>
+        <li>Each player gets a word in seat order: <b>Yassu, Panju, Har, Kabootar, Dolli</b>.</li>
+        <li>Everyone shows 1 to 5 fingers. Add them up and chant one word per finger, starting at Yassu and wrapping round.</li>
+        <li>Whoever owns the last word is <b>out</b>. If nobody owns it, pick again.</li>
+        <li>The last player left is the <b>Dodger</b>. Everyone who got out takes a turn to slap their hand.</li>
+        <li>Slap lands: +100 to the slapper. Dodger pulls away in time: +100 to the Dodger. Pull too early and it counts as a slap!</li>
+      </ol>
+    </details>
+  </section>
+
+  <!-- ============ LOBBY ============ -->
+  <section id="screen-lobby" class="screen" hidden>
+    <div class="card code-card">
+      <div class="code-label">Room code</div>
+      <div id="roomCode" class="room-code"></div>
+      <div class="row center">
+        <button id="shareBtn" class="btn btn-small">Share invite</button>
+        <button id="copyBtn" class="btn btn-small btn-ghost">Copy link</button>
+      </div>
+    </div>
+
+    <h2 class="section-title">Players <span id="playerCount"></span></h2>
+    <ul id="seatList" class="seats"></ul>
+
+    <div class="lobby-actions">
+      <button id="readyBtn" class="btn btn-green btn-lg">I'm ready!</button>
+      <button id="startBtn" class="btn btn-primary btn-lg" hidden>Start match</button>
+      <p id="lobbyHint" class="hint"></p>
+      <button class="btn btn-ghost btn-small leave-btn">Leave room</button>
+    </div>
+  </section>
+
+  <!-- ============ GAME: counting + slap ============ -->
+  <section id="screen-game" class="screen" hidden>
+    <div class="game-top">
+      <div id="gameTitle" class="game-title"></div>
+      <div id="gameSub" class="game-sub"></div>
+    </div>
+
+    <!-- Counting: the 5 chant words in a circle -->
+    <div id="counting" class="counting">
+      <div class="ring" id="ring">
+        <div class="ring-center" id="ringCenter">
+          <svg class="timer" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="44" class="timer-bg"/>
+            <circle cx="50" cy="50" r="44" class="timer-fg" id="timerArc"/>
+          </svg>
+          <div class="center-text" id="centerText"></div>
+        </div>
+      </div>
+      <div id="revealRow" class="reveal-row"></div>
+      <div id="pickPanel" class="pick-panel">
+        <p class="pick-label" id="pickLabel">Kitni ungliyan? (how many fingers?)</p>
+        <div id="handButtons" class="hand-buttons"></div>
+      </div>
+    </div>
+
+    <!-- Slap & Dodge stage -->
+    <div id="slapStage" class="slap-stage" hidden>
+      <div class="queue" id="slapQueue"></div>
+      <div class="table">
+        <div class="slapper-hand" id="slapperHand"></div>
+        <div class="dodger-hand" id="dodgerHand"></div>
+        <div class="impact" id="impact"></div>
+      </div>
+      <p class="slap-info" id="slapInfo"></p>
+      <button id="actionBtn" class="btn btn-action" hidden></button>
+      <p class="hint" id="keyHint">On a laptop you can press <kbd>Space</kbd></p>
+    </div>
+  </section>
+
+  <!-- ============ FINISHED ============ -->
+  <section id="screen-finished" class="screen" hidden>
+    <h2 class="title small">Khel khatam!</h2>
+    <div id="podium" class="podium"></div>
+    <ol id="finalBoard" class="board"></ol>
+    <div class="lobby-actions">
+      <button id="rematchBtn" class="btn btn-primary btn-lg" hidden>Rematch</button>
+      <p id="rematchHint" class="hint"></p>
+      <button class="btn btn-ghost btn-small leave-btn">Leave room</button>
+    </div>
+  </section>
+
+  <!-- Scoreboard + recent actions, shown during a match -->
+  <aside id="sidebar" class="sidebar" hidden>
+    <details open>
+      <summary>Scoreboard</summary>
+      <ol id="scoreboard" class="board"></ol>
+    </details>
+    <details>
+      <summary>Recent actions</summary>
+      <ul id="log" class="log"></ul>
+    </details>
+  </aside>
+</main>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="js/art.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

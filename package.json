@@ -1,0 +1,23 @@
+{
+  "name": "yassu-panju",
+  "version": "0.2.0",
+  "description": "Yassu Panju multiplayer web game: DSA game engine + Express/Socket.IO server",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test test/ds.test.js test/engine.test.js test/server.test.js",
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "simulate": "node scripts/simulate.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.22.3",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

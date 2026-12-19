@@ -1,0 +1,16 @@
+/* Minimal test styling. Phase 3 brings the desi theme. */
+body { font-family: system-ui, sans-serif; background: #fff8ec; color: #3b1f0b; margin: 0; }
+main { max-width: 520px; margin: 0 auto; padding: 16px; }
+h1 { color: #c2410c; }
+button { font-size: 16px; padding: 10px 14px; margin: 4px 4px 4px 0; border-radius: 8px; border: 1px solid #c2410c; background: #fde7c7; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.big { font-size: 24px; padding: 20px 28px; width: 100%; }
+button.selected { background: #c2410c; color: #fff; }
+input { font-size: 16px; padding: 8px; border-radius: 6px; border: 1px solid #c2a27c; }
+label { display: block; margin: 8px 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.avatars { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.error { background: #fee2e2; color: #991b1b; padding: 8px; border-radius: 6px; }
+.out { opacity: 0.5; text-decoration: line-through; }
+.log { font-size: 14px; color: #6b4a2b; }
+#code { font-family: monospace; font-size: 22px; letter-spacing: 3px; }

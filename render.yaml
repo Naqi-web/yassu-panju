@@ -1,0 +1,14 @@
+# Render Blueprint: one free Node web service running Express + Socket.IO.
+# Render reads this file when you choose New > Blueprint and pick this repo.
+services:
+  - type: web
+    name: yassu-panju
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
