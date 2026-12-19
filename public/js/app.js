@@ -75,7 +75,7 @@
   /* ================= 2. loader + background ================= */
   $('loaderJalebi').innerHTML = Art.jalebi(84);
   function showLoader(text) {
-    $('loaderText').textContent = text || 'Garam garam jalebiyan aa rahi hain...';
+    $('loaderText').textContent = text || 'Frying fresh jalebis...';
     $('loader').classList.remove('hide');
   }
   function hideLoader() { $('loader').classList.add('hide'); }
@@ -143,13 +143,13 @@
 
   function readName() {
     const name = $('nameInput').value.trim();
-    if (!name) { toast('Pehle apna naam likho! (enter your name)'); $('nameInput').focus(); return null; }
+    if (!name) { toast('Enter your name first!'); $('nameInput').focus(); return null; }
     localStorage.setItem('yp-name', name);
     return name;
   }
 
   async function createOrJoin(event, payload) {
-    showLoader(event === 'room:create' ? 'Room bana rahe hain...' : 'Room mein ja rahe hain...');
+    showLoader(event === 'room:create' ? 'Creating your room...' : 'Joining the room...');
     const started = Date.now();
     const res = await send(event, payload);
     // keep the jalebi rolling for a moment so it doesn't just flash
@@ -186,7 +186,7 @@
     catch (_) { prompt('Copy this link', inviteLink()); }
   });
   $('shareBtn').addEventListener('click', async () => {
-    const text = `Aaja Yassu Panju khelein! Room code: ${state.code}`;
+    const text = `Come play Yassu Panju with me! Room code: ${state.code}`;
     if (navigator.share) {
       try { await navigator.share({ title: 'Yassu Panju', text, url: inviteLink() }); } catch (_) { /* cancelled */ }
     } else {
@@ -218,7 +218,7 @@
       if (p) {
         li.appendChild(art(Art.food(p.avatar, 46)));
         const who = el('div');
-        who.appendChild(el('div', 'who', p.name + (p.id === me ? ' (tu)' : '') + (p.id === state.hostId ? ' 👑' : '')));
+        who.appendChild(el('div', 'who', p.name + (p.id === me ? ' (you)' : '') + (p.id === state.hostId ? ' 👑' : '')));
         who.appendChild(el('div', 'word', `Seat ${i + 1} · ${config.chantWords[i]}`));
         li.appendChild(who);
         li.appendChild(!p.connected
@@ -226,7 +226,7 @@
           : el('span', 'badge ' + (p.ready ? 'ready' : 'wait'), p.ready ? 'Ready!' : 'Waiting'));
       } else {
         li.appendChild(el('span', '', '🪑'));
-        li.appendChild(el('div', 'word', `Seat ${i + 1} · ${config.chantWords[i]} · khaali (empty)`));
+        li.appendChild(el('div', 'word', `Seat ${i + 1} · ${config.chantWords[i]} · empty`));
         li.appendChild(el('span'));
       }
       list.appendChild(li);
@@ -241,7 +241,7 @@
     $('lobbyHint').textContent = state.players.length < 2
       ? 'Share the code! You need at least 2 players.'
       : !allReady ? 'Waiting for everyone to press ready...'
-      : isHost ? 'Sab ready hain! Press start.' : `Waiting for ${nameOf(state.hostId)} to start...`;
+      : isHost ? 'Everyone is ready! Press start.' : `Waiting for ${nameOf(state.hostId)} to start...`;
   }
 
   /* ================= 5. counting ================= */
@@ -280,7 +280,7 @@
       node.replaceChildren(
         art(p ? Art.food(p.avatar, 34) : '<svg width="34" height="34"></svg>'),
         el('span', 'w', slot.word),
-        el('span', 'n', p ? p.name + (p.connected ? '' : ' 📵') : 'khaali'),
+        el('span', 'n', p ? p.name + (p.connected ? '' : ' 📵') : 'empty'),
       );
     }
   }
@@ -295,7 +295,7 @@
     }
     $('pickLabel').textContent = (myPick && myPick.round === state.roundNumber) || mine.hasPicked
       ? 'Picked! You can still change it.'
-      : 'Kitni ungliyan? (how many fingers?)';
+      : 'How many fingers?';
   }
 
   // Countdown timer drawn every animation frame
@@ -332,7 +332,7 @@
     chantPlaying = true;
     renderPickButtons();
     $('gameTitle').textContent = `Round ${r.round}`;
-    $('gameSub').textContent = 'Haath dikhao! (show your hands)';
+    $('gameSub').textContent = 'Show your hands!';
     $('timerArc').style.strokeDashoffset = '0';
 
     // 1. Everyone's hand pops up
@@ -371,7 +371,7 @@
       if (r.eliminatedId === me) vibrate([60, 40, 60]);
     } else {
       last.classList.add('safe-hit');
-      c.replaceChildren(document.createTextNode('Bach gaye!'), el('small', '', `nobody holds ${r.word}`));
+      c.replaceChildren(document.createTextNode('Safe!'), el('small', '', `nobody holds ${r.word}`));
       $('gameSub').textContent = `${r.word} is empty, pick again!`;
     }
     // Whole animation is about 1 + 1.9 + 1.5 s, inside the server's 4.5 s pause.
@@ -490,7 +490,7 @@
       if (turn) {
         resetHands();
         slapperHandEl.classList.add('ready');
-        $('slapInfo').textContent = isSlapper ? 'Teri baari! Slap whenever you want 😏'
+        $('slapInfo').textContent = isSlapper ? 'Your turn! Slap whenever you want 😏'
           : isDodger ? `${nameOf(turn.slapperId)} is coming for you... pull when they swing!`
           : `${nameOf(turn.slapperId)} is lining up a slap...`;
       } else if (!state.slapResults.length) {
@@ -502,7 +502,7 @@
 
     const btn = $('actionBtn');
     if (turn && isSlapper) {
-      btn.hidden = false; btn.textContent = 'THAPPAD! 👋'; btn.className = 'btn btn-action';
+      btn.hidden = false; btn.textContent = 'SLAP! 👋'; btn.className = 'btn btn-action';
     } else if (turn && isDodger) {
       btn.hidden = false; btn.textContent = 'PULL! ✋'; btn.className = 'btn btn-action pull';
     } else {
@@ -552,7 +552,7 @@
     fillBoard($('finalBoard'), board);
     const isHost = state.hostId === me;
     $('rematchBtn').hidden = !isHost;
-    $('rematchHint').textContent = isHost ? 'Ek aur? (one more?)' : `Waiting for ${nameOf(state.hostId)} to start a rematch...`;
+    $('rematchHint').textContent = isHost ? 'One more round?' : `Waiting for ${nameOf(state.hostId)} to start a rematch...`;
     if (confettiDone !== state.matchNumber) { confettiDone = state.matchNumber; jalebiRain(); }
   }
   $('rematchBtn').addEventListener('click', () => send('game:rematch'));
@@ -577,7 +577,7 @@
       const li = el('li');
       li.appendChild(el('span', 'rank', `#${r.rank}`));
       li.appendChild(art(Art.food(p.avatar, 28)));
-      li.appendChild(el('span', '', r.name + (r.id === me ? ' (tu)' : '')));
+      li.appendChild(el('span', '', r.name + (r.id === me ? ' (you)' : '')));
       const pts = el('span', 'pts', String(r.points));
       if (prevPoints[r.id] !== undefined && r.points > prevPoints[r.id]) pts.classList.add('bump');
       li.appendChild(pts);
@@ -657,7 +657,7 @@
     startSwing(durationMs || 500);
     if (state && state.dodgerId === me) {
       $('actionBtn').classList.add('flash');
-      $('slapInfo').textContent = 'AA GAYA! PULL! 😱';
+      $('slapInfo').textContent = 'HERE IT COMES! PULL! 😱';
       vibrate(30);
     } else if (slapperId !== me) {
       $('slapInfo').textContent = `${nameOf(slapperId)} swings!`;
@@ -681,7 +681,7 @@
     } else {
       pullAway();
       if (r.reason === 'dodged') { startSwing(250); boom('WHOOSH!'); }
-      else boom('Darr gaya?');
+      else boom('Too scared?');
       $('slapInfo').textContent = r.reason === 'no-slap'
         ? `${nameOf(r.slapperId)} didn't slap in time! +100 ${nameOf(r.dodgerId)}`
         : `${nameOf(r.dodgerId)} dodged in ${r.reactionMs} ms! +100`;
@@ -695,7 +695,7 @@
   socket.on('connect', async () => {
     const seat = loadSeat();
     if (seat) {
-      showLoader('Wapas aa rahe hain... (rejoining)');
+      showLoader('Rejoining your room...');
       const res = await new Promise((r) => socket.emit('room:rejoin', seat, r));
       if (res && res.ok) {
         me = res.playerId;
