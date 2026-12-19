@@ -42,7 +42,7 @@ const { PHASES } = C;
 const DEFAULTS = {
   pickTimeoutMs: C.PICK_TIMEOUT_MS, // 10 s to pick
   revealDelayMs: 4500,   // pause after each round so the chant animation can play (~4 s)
-  slapTurnMaxMs: 6000,   // slapper must slap within this or the Dodger gets the point
+  slapTurnMaxMs: 20000,   // slapper must slap within this or the Dodger gets the point
   turnGapMs: 2500,       // pause between slap turns (and before the first one)
   graceMs: 30,           // small extra wait after the window before judging
   reconnectGraceMs: 20000, // a dropped player keeps their seat this long (refresh, phone locked)
